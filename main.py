@@ -57,23 +57,20 @@ def send_msg_by_server(send_key, title, content):
         'desp': content
     }
     try:
-        response = requests.post(push_url, data=data)
+        response = requests.post(push_url, data=data, timeout=15)
         return response.json()
-    except RequestException:
+    except Exception:
         return None
 
 def send_telegram_notification(title, content):
     """发送Telegram通知"""
-
-    # Telegram
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        print("\n❌ 错误: 未配置Telegram通知，请检查环境变量。")
-        return
+        print("\nℹ️ 未配置Telegram通知，跳过Telegram推送。")
+        return False
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    content = (
-        f"🤖 **{title}**\n"
+    body = (
+        f"🤖 {title}\n"
         f"📅 时间: {now_str}\n"
         f"--------------------------\n"
         f"{content}\n"
@@ -81,14 +78,16 @@ def send_telegram_notification(title, content):
 
     try:
         url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-        params = {'chat_id': TELEGRAM_CHAT_ID, 'text': content}
-        response = requests.get(url, params=params)
+        payload = {'chat_id': TELEGRAM_CHAT_ID, 'text': body}
+        response = requests.post(url, json=payload, timeout=15)
         if response.status_code == 200:
             print("\n📢 Telegram-通知已推送。")
-        else:
-            print(f"\n⚠️ Telegram-通知发送异常: {response.status_code} {response.text}")
+            return True
+        print(f"\n⚠️ Telegram-通知发送异常: {response.status_code} {response.text}")
+        return False
     except Exception as e:
-        print(f"\n⚠️ 通知发送异常: {str(e)}")
+        print(f"\n⚠️ Telegram-通知发送异常: {str(e)}")
+        return False
 
 
 # ======== 单个账号签到逻辑 ========
@@ -241,25 +240,37 @@ def main():
     # 推送通知 - 只在有获取到金豆时才发送
     print("\n📬 开始检查是否需要发送通知...")
     notification_sent = False
-    
+
     for send_key, results in group_results.items():
-        if results:
-            content = "\n\n".join(results)
-            print(f"📤 检测到有金豆获取，准备发送通知给 SendKey: {send_key[:5]}...")
-            
-            response = send_telegram_notification("嘉立创签到汇总", content)
-            
+        if not results:
+            print(f"⏭️ SendKey: {send_key[:5]}... 组内无金豆获取，跳过通知")
+            continue
+
+        content = "\n\n".join(results)
+        print(f"📤 检测到有金豆获取，准备发送通知给 SendKey: {send_key[:5]}...")
+
+        server_ok = False
+        if send_key:
+            response = send_msg_by_server(send_key, "嘉立创签到汇总", content)
             if response and response.get('code') == 0:
-                print(f"✅ 通知发送成功！消息ID: {response.get('data', {}).get('pushid', '')}")
+                print(f"✅ Server酱通知发送成功！消息ID: {response.get('data', {}).get('pushid', '')}")
+                server_ok = True
                 notification_sent = True
             else:
                 error_msg = response.get('message') if response else '未知错误'
-                print(f"❌ 通知发送失败！错误: {error_msg}")
+                print(f"❌ Server酱通知发送失败！错误: {error_msg}")
         else:
-            print(f"⏭️ SendKey: {send_key[:5]}... 组内无金豆获取，跳过通知")
-    
+            print("ℹ️ 当前组未配置Server酱SendKey，跳过Server酱推送")
+
+        tg_ok = send_telegram_notification("嘉立创签到汇总", content)
+        if tg_ok:
+            notification_sent = True
+
+        if not server_ok and not tg_ok:
+            print(f"⚠️ SendKey: {send_key[:5]}... 组通知全部失败或未配置")
+
     if not notification_sent:
-        print("ℹ️ 所有账号均未获取到金豆，无通知发送")
+        print("ℹ️ 本次无可发送的成功通知（无新增金豆或通知通道未配置/失败）")
 
 
 # ======== 程序入口 ========

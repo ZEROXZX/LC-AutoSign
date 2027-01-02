@@ -4,7 +4,7 @@ name: 自动更新并保持签到脚本活跃
 
 on:
   schedule:
-    - cron: '0 16 */7 * *'  # 每7天北京时间 0 点触发一次（UTC+8）
+    - cron: '5 16 */7 * *'  # 每7天北京时间 0:05 触发一次（UTC+8）
   workflow_dispatch:  # 支持手动触发
 
 permissions:
@@ -29,8 +29,9 @@ jobs:
       - name: 添加上游仓库
         run: |
           if ! git remote | grep -q upstream; then
-            git remote add upstream https://github.com/Foticing/LC-AutoSign.git
-          
+            git remote add upstream https://github.com/ruyaoyao/LC-AutoSign.git
+          else
+            git remote set-url upstream https://github.com/ruyaoyao/LC-AutoSign.git
           fi
 
       - name: 切换到 main 分支
